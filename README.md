@@ -33,5 +33,6 @@
 ## 文档索引
 
 - [AGENTS.md](AGENTS.md)：个人助理核心守则（在本目录启动即自动生效）
+- `LOCAL_AGENTS.md`（本地可选，已默认 `.gitignore`）：存放个人长期偏好与本机环境/特定模型红线，不提交到 Git 也不与上游更新冲突；对话中出现长期特殊要求时，助理会主动询问是否写入
 - [docs/paseo-ops.md](docs/paseo-ops.md)：Paseo 调度、归属防撞车、目标守护与验货实操指南
 - [INSTALL.md](INSTALL.md)：面向 AI 的 Paseo 自动安装与配置手册（仅初始化时阅读，日常对话无需加载）
