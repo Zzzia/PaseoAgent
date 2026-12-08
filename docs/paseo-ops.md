@@ -30,6 +30,12 @@
 3. **派活前先查重**：在接管一个已有 `agentId` 并准备调用 `send_agent_prompt` 前，先快速扫描本地 `.note/goal-*/agents.md`：
    - 如果该 `agentId` 已被另一个仍在运行的个人助理认领，**只读不发**，并告知用户；
    - 如果用户明确指示“由你接管”，再将其登记到你自己的 `agents.md` 中（并提醒原助理不再操作）。
+4. **分叉会话防串台门禁（比对 `$PASEO_AGENT_ID`）**：通过 Paseo 分叉消息创建的新助理会完整继承原助理的历史对话，容易误以为自己仍是原助理。准备修改已有 `.note/goal-<target>/` 或复用历史对话里出现过的执行 Agent 前，必须先核对当前 `$PASEO_AGENT_ID` 与该目录 `agents.md` 顶部的「个人助理 Paseo ID」：
+   - **ID 不一致时禁止擅自“接力”**：先调用 `get_agent_status` 查原助理 ID 状态。只要原助理未归档（`archivedAt == null`）且用户没有明确说出“接管/替代原助理”或显式指定复用原执行器，**一律判定当前会话为分叉旁路助理**；
+   - **分叉旁路隔离动作**：
+     1. 原 `.note/goal-<原target>/` 下的 `goal.md`、`current.md`、`context.md`、`agents.md` **全部只读不写**，为本次分叉排查另建独立目录（如 `.note/goal-<原target>-fork-<短主题>/`）记录自己的目标和 `agents.md`；
+     2. 原助理名下的全部执行 Agent **一律只读不写**（允许 `get_agent_status` / `get_agent_activity` 借用其背景与产出，**严禁 `send_agent_prompt` / `update_agent` / `archive_agent`**），自己按需新建独立临时执行 Agent 开展任务（只读排查不改文件；若涉及修改代码，须开独立 worktree 避免与原分支冲突），任务结束确认不再用后再归档自己新建的临时执行器；
+   - **仅两种情况允许接管原目录与原执行器**：用户显式授权接管原助理/原执行器，或查实原助理已归档（`archivedAt != null`）或已不存在。
 
 ## 3. 目标目录 `.note/` 维护与防压缩丢失
 
