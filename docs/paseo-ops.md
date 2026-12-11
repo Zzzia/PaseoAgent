@@ -82,7 +82,7 @@ Paseo 推送的执行 Agent 消息与完成通知会以系统包裹形式进入�
 2. **加载 Paseo Profile 并按三类角色选型**：
    - 新建执行 Agent 前，**先调用 `list_profiles` 读取用户的最新配置与 `notes`**。`create_agent` 没有单独的 `profile` 字段，需把选中 Profile 的字段原样映射进去：
      - `provider` ← `"<profile.provider>/<profile.model>"`
-     - `settings.modeId` ← `profile.modeId`（纯调研、代码阅读或方案评估可改为 `"plan"`）
+     - `settings.modeId` ← `profile.modeId`（**始终原样沿用自动放行模式如 `full-access` / `build`，不要为只读调研改成 `"plan"`**，避免触发 `safe` 权限反复弹窗且运行中无法切回 `full-access`；只读边界直接写在 `initialPrompt` 里约束）
      - `settings.thinkingOptionId` ← `profile.thinkingOptionId`
      - `settings.features` ← `profile.options`（为 `null` 时省略不传）
    - 若用户尚未配置任何 Profile，可调用 `list_providers` / `list_models` / `inspect_provider` 查询可用能力后按下方三类分工择优选择。
@@ -100,7 +100,7 @@ Paseo 推送的执行 Agent 消息与完成通知会以系统包裹形式进入�
   "workspaceId": "<必填：复用的项目专属「PaseoAgent · <目录名>」或通用「PaseoAgent · 通用工作区」workspaceId，严禁省略>",
   "notifyOnFinish": true,
   "settings": {
-    "modeId": "<profile.modeId，纯调研/规划可改用 plan>",
+    "modeId": "<原样沿用 profile.modeId，不要为只读改成 plan>",
     "thinkingOptionId": "<profile.thinkingOptionId>",
     "features": "<profile.options，为 null 时省略此字段>"
   },

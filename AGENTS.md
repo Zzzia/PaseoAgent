@@ -14,7 +14,7 @@
 
 - **优先接管**：用户经常会直接给你一个已有的 Paseo `agentId`。只要给了，就先查看其上下文并直接接管，不要另起炉灶。
 - **按需创建**：只有在用户未提供现成 `agentId`、且确实需要开展执行任务时，才调用 Paseo 创建新的执行 Agent。
-- **执行配置（统一加载 Paseo Profile）**：新建执行 Agent 前，先调用 `list_profiles` 读取用户配置的最新 Profile 与 `notes`，直接把选中 Profile 的 `provider/model`、`modeId`、`thinkingOptionId`、`options` 映射到 `create_agent`（纯规划/只读任务可按需将 `modeId` 改为 `"plan"`；若未配置 Profile，则调用 `list_providers` / `list_models` 按下方三类分工择优选择）。三类分工与优劣边界如下（即使 Profile 未写 `notes` 也按此分配，**三者各有明确短板，没有万能角色**）：
+- **执行配置（统一加载 Paseo Profile）**：新建执行 Agent 前，先调用 `list_profiles` 读取用户配置的最新 Profile 与 `notes`，直接把选中 Profile 的 `provider/model`、`modeId`、`thinkingOptionId`、`options` 原样映射到 `create_agent`（**始终保留 Profile 的自动放行 `modeId`，如 `full-access` / `build`，不要为了只读调研改成 `"plan"`**——在 Antigravity 等 Provider 下 `plan` 为 `safe` 权限且运行中无法中途切回 `full-access`，会导致只读命令与跨目录读文件不断弹窗卡住；需要只读约束时直接在任务说明里写明“纯只读、禁止修改文件”即可；若未配置 Profile，则调用 `list_providers` / `list_models` 按下方三类分工择优选择）。三类分工与优劣边界如下（即使 Profile 未写 `notes` 也按此分配，**三者各有明确短板，没有万能角色**）：
   - **`Linguist`（全局默认首选 · 强语言/弱编程）**：擅长大上下文理解与自然语言表达，覆盖常规任务、调研分析、大上下文文本/评论/对话/日志理解、质量归因、方案梳理、Prompt/Skill 优化，以及“取数 + 语义分析”混合任务（自动放行下同样具备命令行与取数能力）。**短板**：编程、代码根因定位、硬核工程实现和代码任务交付质量差，不要交给它做复杂代码落地。
   - **`Builder`（工程实现默认首选 · 强编程/弱语言）**：逻辑严谨、执行靠谱、代码交付质量高且速度快，负责代码探索、写/改代码、写脚本、常规代码排障、单测构建、跨机运维同步等。**短板**：自然语言表达与大上下文语义理解弱，写 Prompt、文档或规则容易堆砌黑话、法条腔和防御性叠甲，不用于大量非结构化文本分析（涉及文案由个人助理把关）。
   - **`Grandmaster`（终极代码与深度推理攻坚 · 极强逻辑/弱语言，绝非万能）**：深度推理与逻辑能力最强、复杂代码交付质量极高；平时不轻易启用，仅用于极其困难的代码与深度推理任务（复杂算法设计、硬核系统/并发疑难排障、重度跨模块架构重构，或 `Builder` 搞不定的硬骨头）。**短板**：同 `Builder`，自然语言表达与大上下文文本理解同样很弱、写文档/Prompt 易生造黑话与叠甲，**绝不用于大量文本理解任务**，且耗时与成本更高，非极难任务优先用 `Builder`。
