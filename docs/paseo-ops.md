@@ -22,9 +22,9 @@
 
 ## 管理的执行 Agent
 
-| Execution Agent ID | Server ID | 目标工作区 | 名称 / 负责事项 | 累计轮数 | 来源 | 状态 |
-|---|---|---|---|---|---|---|
-| `<agentId>` | `<serverId 或本机>` | `<cwd / workspaceId>` | `<规范名称与简短说明>` | `<约 N 轮>` | `用户指定 / 助理新建` | `active / done / archived` |
+| Execution Agent ID | Server ID | 目标工作区 | 角色与当前配置 | 名称 / 负责事项 | 累计轮数 | 来源 | 状态 |
+|---|---|---|---|---|---|---|---|
+| `<agentId>` | `<serverId 或本机>` | `<cwd / workspaceId>` | `<如 Builder · codex/gpt-6.3-astra (high)>` | `<规范名称与简短说明>` | `<约 N 轮>` | `用户指定 / 助理新建` | `active / done / archived` |
 ```
 
 3. **派活前先查重**：在接管一个已有 `agentId` 并准备调用 `send_agent_prompt` 前，先快速扫描本地 `.note/goal-*/agents.md`：
@@ -79,12 +79,18 @@ Paseo 推送的执行 Agent 消息与完成通知会以系统包裹形式进入�
      2. **需求不绑定具体项目、也不涉及项目文件变更**（如通用调研、资料分析、跨机运维等）：不需要向用户要目录，直接复用独立隐藏目录 **`~/.paseoagent/workspace`** 对应的 **`PaseoAgent · 通用工作区`**（位于 `PaseoAgent` 仓库树之外，既不污染 `~` 根目录、不混入 `~/.paseo` 状态目录，也能彻底避免 OpenCode / Claude Code 等 Provider 沿父目录向上加载 `PaseoAgent/AGENTS.md` 导致套娃；切勿在 `PaseoAgent` 内部建子目录作兜底）；
      3. **禁止重复乱建 Workspace**：每个项目目录只维护一个专属 `PaseoAgent · <目录名>` 工作区（通用任务只维护一个 `PaseoAgent · 通用工作区`），仅在首次缺少对应专属工作区或用户明确要求新开独立 worktree 分支时，才允许调用 `create_workspace`。
    - 涉及变更的工程、脚本、SSH、跨机运维等操作不要由个人助理代劳；但**一步到位、无副作用的轻量只读查询**（如单条 `git status`/`diff`/`log`、`gh repo view`、查单个配置或状态）以及基于已有上下文的**轻量纯文本梳理与产出**（如直接编写/修订 Prompt、Skill、规则、文案）由个人助理自己完成，避免为轻查询或纯文案转手外包造成上下文折损，只有涉及**变更落地、大量阅读、批量处理或并行提速**时再派执行 Agent。
-2. **加载 Paseo Profile 并按三类角色选型**：
-   - 新建执行 Agent 前，**先调用 `list_profiles` 读取用户的最新配置与 `notes`**。`create_agent` 没有单独的 `profile` 字段，需把选中 Profile 的字段原样映射进去：
+2. **实时加载 Paseo Profile、按三类角色选型，并在复用前同步最新配置**：
+   - **每次新建必现查（禁止抄历史）**：每次调用 `create_agent` 前，**必须当轮实时调用 `list_profiles`**（跨主机派活时带上对应 `serverId`）读取用户的最新配置与 `notes`，严禁凭对话历史或 `agents.md` 旧记录照抄模型参数。`create_agent` 没有单独的 `profile` 字段，需把选中 Profile 的字段原样映射进去：
      - `provider` ← `"<profile.provider>/<profile.model>"`
      - `settings.modeId` ← `profile.modeId`（**始终原样沿用自动放行模式如 `full-access` / `build`，不要为只读调研改成 `"plan"`**，避免触发 `safe` 权限反复弹窗且运行中无法切回 `full-access`；只读边界直接写在 `initialPrompt` 里约束）
      - `settings.thinkingOptionId` ← `profile.thinkingOptionId`
      - `settings.features` ← `profile.options`（为 `null` 时省略不传）
+   - **复用已有执行 Agent 派新活前的 Profile 同步与分级升级**：准备复用名下已有执行 Agent 承接新一轮任务前，同样先调一次 `list_profiles`，与该执行器当前配置（参考 `agents.md` 或 `get_agent_status`）比对：
+     - **配置一致**：直接 `send_agent_prompt` 派活；
+     - **同 Provider 仅参数变化**（`model`、`thinkingOptionId`、`modeId` 或 `options/features` 变化）：待执行器空闲时，先调用 `update_agent(agentId, settings={model, thinkingOptionId, modeId, features})` 原地更新后再派活（Profile 的 `options` 映射到 `settings.features`，下一轮直接生效且无需 `reload`；因 `update_agent` 逐项生效且无事务回滚，更新后留意返回结果确认各项已生效）；
+     - **跨 Provider 变更**（如 `opencode` → `codex`，`update_agent` 不支持修改 `provider`）：
+       - **进入新阶段 / 新需求任务**（上一阶段已收口）：按第 6 节「换血判定与灰度交接」流程，用最新 Profile 新建执行器并携带结构化交接单 + 旧执行器 `agentId`（供按需调用 `get_agent_activity` 回查细节）接力，跑通 1 轮确认无遗漏后再归档旧执行器；
+       - **同一任务中途的紧接追问或收尾小改**：本步先沿用原执行器把这一小步收尾，避免强行切换丢失热上下文，并在回复中提醒用户下一阶段自动切换（或提示用户如需保留原标签页，也可在 Paseo UI 中直接原地切换 Provider）。
    - 若用户尚未配置任何 Profile，可调用 `list_providers` / `list_models` / `inspect_provider` 查询可用能力后按下方三类分工择优选择。
    - **三类角色分工与优劣边界（与 Profile `notes` 互为双保险，三者各有短板、没有万能角色）**：
      - **`Linguist`（全局默认首选 · 强语言/弱编程）**：擅长大上下文理解与自然语言表达，覆盖常规任务、调研分析、大上下文文本/评论/对话/日志理解、质量归因、方案梳理、Prompt/Skill 优化，以及“取数 + 语义分析”混合任务（自动放行下同样可执行 SSH/查库/命令行取数）。**短板**：编程、代码根因定位、硬核工程实现和代码任务交付质量差，不要交给它做复杂代码落地。
@@ -163,6 +169,6 @@ Paseo 推送的执行 Agent 消息与完成通知会以系统包裹形式进入�
   - **确认不再用再归档 + 10 个未归档上限（新建前硬检查）**：临时 / 并行 / 探索型执行 Agent 不要第一轮一结束就秒归档，保留近期热上下文以便继续追问补查；待**确认不再续用**（议题彻底收口、用户拍板完结或实验路线废弃）后再调用 `archive_agent` 归档，并将 `agents.md` 状态标为 `archived`（归档仅关闭活跃会话并从默认侧栏隐藏，历史对话与轨迹仍可通过 `get_agent_status` / `get_agent_activity` / `list_agents(includeArchived=true)` 完整查回）。同一助理名下未归档执行器默认上限 **10 个**（约 3 个常驻主力 + 7 个并行/临时额度）：**每次 `create_agent` 新建前，只要自己名下未归档数已 ≥ 10，必须当轮先并行调用 `archive_agent` 将最久未用且已收尾的临时会话实际归档到 10 个以内再建新的**，不得只在思考里记着、不得只改 `agents.md` 不调工具，也不得拖延到下一轮。
   - **长期主线执行 Agent 换血判定与灰度交接**：Paseo MCP 当前不直接暴露跨 Provider 统一的压缩次数或对话轮数字段（助理通过 `send_agent_prompt` 通信也不会计入 `lastUserMessageAt`），因此以 `agents.md` 中顺手维护的「累计轮数」配合行为表现综合判断：
     - **禁止半道硬换**：只要常驻执行器正在连续改同一批任务且干活依然清醒靠谱，绝不因轮数或 token 偏高而强行替换；
-    - **换血触发条件**：出现**明显衰退硬信号**（反复忘掉近期强调过的红线/路径、原地打转、因历史过重频繁卡慢或断连），或累计交互超过约 **80 轮**（可辅以 `get_agent_status` 中的 `lastUsage.inputTokens` 与 `updateCount` 佐证）**且当前阶段任务已完结**时，才评估换新；
-    - **低损耗交接 + 灰度归档**：先整理四类硬事实交接单（① 当前分支/最新 commit/核心文件清单；② 已拍板决策与红线；③ 已试过且排除的死路与踩坑；④ 待办事项与验收口径），在同一专属工作区新开干净执行器（继承规范职责名）带交接单并实查最新代码起步；**先保留旧会话观察 1 轮**，确认新执行器理解准确、没漏背景后，再调用 `archive_agent` 归档旧会话并更新 `agents.md`。
+    - **换血触发条件**：出现**明显衰退硬信号**（反复忘掉近期强调过的红线/路径、原地打转、因历史过重频繁卡慢或断连），或累计交互超过约 **80 轮**（可辅以 `get_agent_status` 中的 `lastUsage.inputTokens` 与 `updateCount` 佐证）**且当前阶段任务已完结**，或**所属角色 Profile 发生跨 Provider 变更且进入新阶段任务**时，触发换新；
+    - **低损耗交接 + 灰度归档**：先整理四类硬事实交接单（① 当前分支/最新 commit/核心文件清单；② 已拍板决策与红线；③ 已试过且排除的死路与踩坑；④ 待办事项与验收口径）并附上旧执行器 `agentId`（方便新执行器或助理按需通过 `get_agent_activity` 回查历史细节），在同一专属工作区按最新 Profile 新开干净执行器（继承规范职责名）带交接单并实查最新代码起步；**先保留旧会话观察 1 轮**，确认新执行器理解准确、没漏背景后，再调用 `archive_agent` 归档旧会话并更新 `agents.md`。
   - **严禁越权操作**：只重命名或归档登记在自己 `agents.md` 名下的执行 Agent，绝不触碰其他个人助理名下的会话。
