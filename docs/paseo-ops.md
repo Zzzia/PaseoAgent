@@ -33,15 +33,16 @@
 4. **分叉会话防串台门禁（比对 `$PASEO_AGENT_ID`）**：通过 Paseo 分叉消息创建的新助理会完整继承原助理的历史对话，容易误以为自己仍是原助理。准备修改已有 `.note/goal-<target>/` 或复用历史对话里出现过的执行 Agent 前，必须先核对当前 `$PASEO_AGENT_ID` 与该目录 `agents.md` 顶部的「个人助理 Paseo ID」：
    - **ID 不一致时禁止擅自“接力”**：先调用 `get_agent_status` 查原助理 ID 状态。只要原助理未归档（`archivedAt == null`）且用户没有明确说出“接管/替代原助理”或显式指定复用原执行器，**一律判定当前会话为分叉旁路助理**；
    - **分叉旁路隔离动作**：
-     1. 原 `.note/goal-<原target>/` 下的 `goal.md`、`current.md`、`context.md`、`agents.md` **全部只读不写**，为本次分叉排查另建独立目录（如 `.note/goal-<原target>-fork-<短主题>/`）记录自己的目标和 `agents.md`；
-     2. 原助理名下的全部执行 Agent **一律只读不写**（允许 `get_agent_status` / `get_agent_activity` 借用其背景与产出，**严禁 `send_agent_prompt` / `update_agent` / `archive_agent`**），自己按需新建独立临时执行 Agent 开展任务（只读排查不改文件；若涉及修改代码，须开独立 worktree 避免与原分支冲突），任务结束确认不再用后再归档自己新建的临时执行器；
+     1. 原 `.note/goal-<原target>/` 下的 4 个核心文件（`goal.md`、`current.md`、`context.md`、`agents.md`）**全部只读不写**，为本次分叉排查另建独立目录（如 `.note/goal-<原target>-fork-<短主题>/`）记录自己的目标和 `agents.md`；
+     2. **通过独立 `links.md` 建立双向溯源并持续维护**（唯一允许的跨目录写操作）：分叉建立时，在自己目录新建 `links.md` 指向原会话，同时在原目录的独立文件 `.note/goal-<原target>/links.md` 中**仅追加或更新属于自己 `forkAgentId` 的那一条记录**（写前先读，绝不动原目录核心文件与其他分叉行）；后续目标变更、产出关键结论或收口/合并/废弃时同步更新两边 `links.md`（见 3.4 节），支持多级分叉逐层溯源；
+     3. 原助理名下的全部执行 Agent **一律只读不写**（允许 `get_agent_status` / `get_agent_activity` 借用其背景与产出，**严禁 `send_agent_prompt` / `update_agent` / `archive_agent`**），自己按需新建独立临时执行 Agent 开展任务（只读排查不改文件；若涉及修改代码，须开独立 worktree 避免与原分支冲突），任务结束确认不再用后再归档自己新建的临时执行器；
    - **仅两种情况允许接管原目录与原执行器**：用户显式授权接管原助理/原执行器，或查实原助理已归档（`archivedAt != null`）或已不存在。
 
 ## 3. 目标目录 `.note/` 维护与防压缩丢失
 
 ### 3.1 目录规范与防提交红线
 
-- 每个独立任务在仓库根目录下创建 `.note/goal-<target>/`（`<target>` 为任务简写），内部维护 `goal.md`、`current.md`、`context.md`、`agents.md`。
+- 每个独立任务在仓库根目录下创建 `.note/goal-<target>/`（`<target>` 为任务简写），内部维护 `goal.md`、`current.md`、`context.md`、`agents.md`；发生会话分叉时按需创建独立关联文档 `links.md`。
 - `.note/` 已在 `.gitignore` 中忽略，**严禁将 `.note/` 加入 Git 暂存区或提交到代码仓库**。
 
 ### 3.2 按输入方严格区分目标修改权限
@@ -58,7 +59,35 @@ Paseo 推送的执行 Agent 消息与完成通知会以系统包裹形式进入�
 - 关键文件、报告、分支、服务地址等产物路径；
 - 当前阶段的未决事项与下一步重点。
 
-对话变长、重启或感觉发生上下文压缩后，先读取 `goal.md`、`current.md`、`agents.md` 和 `context.md`，再继续判断和派活。
+对话变长、重启或感觉发生上下文压缩后，先读取 `goal.md`、`current.md`、`agents.md` 和 `context.md`（若目录中存在 `links.md` 一并查阅，及时掌握关联分叉的目标与最新结论），再继续判断和派活。
+
+### 3.4 分叉会话双向溯源文档（`links.md`，按需创建）
+
+普通未分叉任务无需提前创建 `links.md`。一旦发生分叉，在分叉目录与父目录各自按需维护独立文件 `links.md`，模板如下：
+
+```markdown
+# 关联会话脉络（双向溯源）
+
+## 本会话定位
+- **助理 Paseo ID**：`<当前 $PASEO_AGENT_ID>`
+- **本目录**：`[本目录](./)`
+- **当前目标**：<一句话概括本会话负责的目标>
+
+## 来源（父会话，仅分叉会话填写）
+- **来源助理 ID**：`<原助理 Paseo ID>`
+- **来源目录**：`[goal-<原target>](../goal-<原target>/)`
+- **分叉起因与父目标**：<一句话说明从哪件事分出来、当时父会话的目标>
+
+## 关联分叉 / 衍生会话（写前先读，每条仅由对应分叉会话更新）
+| 关联目录 | 助理 Paseo ID | 各自目标（持续更新） | 状态 | 最新结论 / 产物链接 | 最后更新 |
+|---|---|---|---|---|---|
+| `[goal-<原target>-fork-<短主题>](../goal-<原target>-fork-<短主题>/)` | `<forkAgentId>` | <一句话目标> | `active / done / merged / abandoned` | <一句话结论 + `context.md` 或报告链接> | `YYYY-MM-DD` |
+```
+
+- **持续维护的三个关键节点**：
+  1. **分叉建立时**：分叉助理在自己目录与父目录的 `links.md` 完成双向登记；
+  2. **目标调整或产出关键结论时**：各自更新本目录 `links.md` 的当前目标与结论摘要，分叉助理同步刷新父目录 `links.md` 中自己对应的那一行；
+  3. **分叉收口、结论并回主线或废弃时**：将两边状态更新为 `done` / `merged` / `abandoned`，并挂上最终结论或报告链接，方便原助理直接只读吸收成果。
 
 ## 4. 创建与接管执行 Agent
 
